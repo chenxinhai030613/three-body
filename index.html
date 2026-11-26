@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>三体 · 三日凌空 | Trisolaris System in 3D</title>
+<style>
+  :root{
+    --ink:#04060b;
+    --paper:#ece6d8;
+    --gold:#d9bb7d;
+    --gold-bright:#f3dfae;
+    --cyan:#9fdcff;
+    --dim:rgba(236,230,216,.46);
+    --dim2:rgba(236,230,216,.28);
+    --line:rgba(217,187,125,.20);
+    --panel:rgba(7,10,18,.55);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);
+    font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",Georgia,serif;
+    -webkit-font-smoothing:antialiased;user-select:none}
+  #app{position:fixed;inset:0;z-index:0}
+  canvas{display:block}
+  .mono{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace}
+
+  /* ---------------- 暗角 / 色调 ---------------- */
+  #grade{position:fixed;inset:0;z-index:5;pointer-events:none;
+    background:linear-gradient(180deg, rgba(20,30,60,.12) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 72%, rgba(4,6,12,.34) 100%);
+    mix-blend-mode:normal}
+  #vignette{position:fixed;inset:0;z-index:6;pointer-events:none;
+    background:radial-gradient(130% 105% at 50% 44%, rgba(0,0,0,0) 38%, rgba(3,5,10,.34) 76%, rgba(2,4,8,.72) 100%)}
+  #grain{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+    mix-blend-mode:overlay}
+
+  /* ---------------- HUD ---------------- */
+  #hud{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
+  #hud.on{opacity:1}
+
+  .brand{position:absolute;left:46px;top:38px;pointer-events:none}
+  .brand .cn{font-size:58px;line-height:.98;font-weight:700;letter-spacing:.2em;text-indent:.1em;
+    background:linear-gradient(175deg,#fffaf0 0%,#f3dfae 40%,#c9a35f 78%,#8a6c33 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 4px 26px rgba(217,187,125,.18))}
+  .brand .en{margin-top:14px;font-size:10.5px;letter-spacing:.46em;color:rgba(236,230,216,.62);text-transform:uppercase}
+  .brand .rule{width:78px;height:1px;margin:15px 0 12px;
+    background:linear-gradient(90deg,var(--gold),rgba(217,187,125,0))}
+  .brand .sub{font-size:12px;letter-spacing:.34em;color:rgba(236,230,216,.44)}
+
+  .topnote{position:absolute;left:50%;top:30px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;
+    font-size:9.5px;letter-spacing:.36em;color:rgba(236,230,216,.38);text-transform:uppercase;pointer-events:none}
+  .topnote i{display:block;width:46px;height:1px;background:linear-gradient(90deg,rgba(217,187,125,0),rgba(217,187,125,.45))}
+  .topnote i.r{background:linear-gradient(90deg,rgba(217,187,125,.45),rgba(217,187,125,0))}
+
+  .readout{position:absolute;right:38px;top:34px;text-align:right;font-size:9.5px;letter-spacing:.22em;
+    color:rgba(236,230,216,.42);line-height:2.1;text-transform:uppercase;pointer-events:none}
+  .readout b{font-weight:400;color:rgba(243,223,174,.82)}
+  .readout .dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--gold);
+    margin-right:7px;vertical-align:middle;box-shadow:0 0 8px rgba(243,223,174,.8)}
+
+  /* ---------------- 天体索引 ---------------- */
+  #index{position:absolute;right:34px;top:128px;width:296px;pointer-events:auto;
+    background:linear-gradient(180deg,rgba(8,12,21,.72),rgba(5,8,14,.44));
+    border:1px solid var(--line);border-radius:2px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    box-shadow:0 24px 70px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.03)}
+  #index .hd{display:flex;align-items:baseline;justify-content:space-between;padding:15px 16px 12px;
+    border-bottom:1px solid rgba(217,187,125,.14)}
+  #index .hd .cn{font-size:12px;letter-spacing:.3em;color:rgba(243,223,174,.86)}
+  #index .hd .en{font-size:8px;letter-spacing:.26em;color:rgba(236,230,216,.3);text-transform:uppercase}
+  #bodyList{padding:6px 0 8px;max-height:46vh;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(217,187,125,.25) transparent}
+  #bodyList::-webkit-scrollbar{width:4px}
+  #bodyList::-webkit-scrollbar-thumb{background:rgba(217,187,125,.22)}
+  .body{position:relative;display:flex;align-items:center;gap:11px;padding:9px 16px 9px 18px;cursor:pointer;
+    border-left:2px solid transparent;transition:background .25s ease,border-color .25s ease,transform .25s ease}
+  .body:hover{background:linear-gradient(90deg,rgba(217,187,125,.09),rgba(217,187,125,0));transform:translateX(2px)}
+  .body.on{background:linear-gradient(90deg,rgba(217,187,125,.16),rgba(217,187,125,.015));border-left-color:var(--gold)}
+  .body .idx{font-size:8.5px;letter-spacing:.1em;color:rgba(236,230,216,.26);width:16px;flex:none}
+  .body .dot{width:5px;height:5px;border-radius:50%;flex:none;background:var(--gold);
+    box-shadow:0 0 7px currentColor;transition:box-shadow .25s}
+  .body.on .dot{box-shadow:0 0 12px currentColor}
+  .body .nm{font-size:12.5px;letter-spacing:.16em;color:rgba(236,230,216,.78);transition:color .25s;white-space:nowrap}
+  .body.on .nm,.body:hover .nm{color:#fff8e8}
+  .body .en{margin-left:auto;font-size:8px;letter-spacing:.14em;color:rgba(236,230,216,.24);text-transform:uppercase;white-space:nowrap}
+  .body .kind{font-size:8px;letter-spacing:.2em;color:rgba(236,230,216,.2);margin-left:6px}
+
+  /* ---------------- 信息卡 ---------------- */
+  #card{position:relative;display:none;padding:18px 20px 16px;border-top:1px solid rgba(217,187,125,.16);
+    background:linear-gradient(180deg,rgba(12,17,28,.55),rgba(6,9,16,.20));pointer-events:auto}
+  #card.on{display:block;animation:cardIn .4s ease}
+  @keyframes cardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  #index.detail #bodyList{display:none}
+  #card .tag{font-size:8px;letter-spacing:.3em;color:rgba(243,223,174,.55);text-transform:uppercase}
+  #card h3{margin:7px 0 2px;font-size:21px;font-weight:600;letter-spacing:.14em;color:#fff6e4}
+  #card .sub{font-size:8.5px;letter-spacing:.2em;color:rgba(236,230,216,.36);text-transform:uppercase;margin-bottom:12px}
+  #card p{margin:0 0 13px;font-size:11.5px;line-height:1.9;letter-spacing:.035em;color:rgba(236,230,216,.66)}
+  #card .stats{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;border-top:1px solid rgba(217,187,125,.14);padding-top:12px}
+  #card .stat{display:flex;flex-direction:column;gap:3px}
+  #card .stat i{font-style:normal;font-size:8.5px;letter-spacing:.16em;color:rgba(236,230,216,.3)}
+  #card .stat b{font-weight:400;font-size:11.5px;letter-spacing:.06em;color:rgba(243,223,174,.88)}
+  #card .x{position:absolute;right:14px;top:12px;width:18px;height:18px;cursor:pointer;color:rgba(236,230,216,.35);
+    font:14px/18px ui-monospace,monospace;text-align:center;transition:color .2s}
+  #card .x:hover{color:var(--gold-bright)}
+  #card .eco{margin-top:12px;padding:9px 11px;cursor:pointer;display:flex;flex-direction:column;gap:4px;
+    border:1px solid rgba(217,187,125,.26);background:linear-gradient(90deg,rgba(217,187,125,.12),rgba(217,187,125,.02));
+    transition:background .22s ease,border-color .22s ease}
+  #card .eco:hover{background:linear-gradient(90deg,rgba(243,223,174,.22),rgba(217,187,125,.05));border-color:rgba(243,223,174,.5)}
+  #card .eco span{font-size:8.5px;letter-spacing:.2em;color:rgba(236,230,216,.38)}
+  #card .eco b{font-weight:400;font-size:11.5px;letter-spacing:.12em;color:rgba(243,223,174,.95)}
+
+  /* ---------------- 底部控制 ---------------- */
+  #dock{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);display:flex;align-items:center;
+    gap:0;background:rgba(6,9,16,.58);border:1px solid rgba(217,187,125,.18);border-radius:2px;
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:5px 7px;pointer-events:auto;
+    box-shadow:0 18px 50px rgba(0,0,0,.4)}
+  #dock .sep{width:1px;height:22px;background:rgba(217,187,125,.14);margin:0 7px}
+  #dock button{background:transparent;border:0;color:rgba(236,230,216,.62);font-family:inherit;font-size:11px;
+    letter-spacing:.18em;padding:8px 12px;cursor:pointer;transition:color .22s ease,background .22s ease;white-space:nowrap}
+  #dock button:hover{color:#fff6e4;background:rgba(217,187,125,.08)}
+  #dock button.on{color:#20170a;background:linear-gradient(180deg,#f3dfae,#d9bb7d);border-radius:1px}
+  #dock button.icon{font-size:12px;letter-spacing:0;padding:8px 13px;color:rgba(243,223,174,.8)}
+  #dock button.icon.on{color:#20170a}
+  #dock button.icon:hover{color:#fff}
+  #dock .spd{display:flex;align-items:center;gap:8px;padding:0 10px 0 6px}
+  #dock .spd label{font-size:8px;letter-spacing:.2em;color:rgba(236,230,216,.3);text-transform:uppercase;margin-left:6px}
+  #dock .spd input{width:78px;accent-color:#d9bb7d;height:2px}
+  #dock .spd b{font-weight:400;font-size:10px;letter-spacing:.06em;color:rgba(243,223,174,.8);width:34px;text-align:right}
+
+  #hint{position:absolute;left:46px;bottom:34px;font-size:10px;letter-spacing:.16em;line-height:2.1;
+    color:rgba(236,230,216,.34);pointer-events:none}
+  #hint b{font-weight:400;color:rgba(236,230,216,.62)}
+  #hint .mono{font-size:9px;letter-spacing:.1em;color:rgba(217,187,125,.45)}
+
+  #tip{position:absolute;left:50%;top:74px;transform:translateX(-50%);font-size:11px;letter-spacing:.26em;
+    color:rgba(243,223,174,.7);opacity:0;transition:opacity .8s;pointer-events:none;white-space:nowrap}
+  #tip.on{opacity:1}
+
+  /* ---------------- 天体标签 ---------------- */
+  #labels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;
+    opacity:0;transition:opacity .55s ease;pointer-events:auto;cursor:pointer;will-change:left,top}
+  .label.show{opacity:1}
+  .label .d{width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(217,187,125,.10),0 0 12px currentColor}
+  .label .t{display:flex;flex-direction:column;gap:2px;padding:3px 9px 4px;
+    background:linear-gradient(90deg,rgba(4,7,12,.62),rgba(4,7,12,.28));border-left:1px solid rgba(217,187,125,.36);
+    backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .label .t b{font-weight:400;font-size:10.5px;letter-spacing:.2em;color:rgba(255,248,232,.9);white-space:nowrap}
+  .label .t i{font-style:normal;font-size:7px;letter-spacing:.18em;color:rgba(236,230,216,.35);text-transform:uppercase}
+  .label:hover .t b{color:#fff}
+  .label:hover .t{border-left-color:var(--gold-bright)}
+
+  /* ---------------- 启动 ---------------- */
+  #boot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(130% 120% at 50% 12%,#0b1220 0%,#05070d 52%,#020305 100%);
+    transition:opacity 1.2s ease}
+  #boot.hide{opacity:0;pointer-events:none}
+  #boot .orbit{position:relative;width:150px;height:150px;margin-bottom:34px}
+  #boot .orbit i{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(217,187,125,.16);
+    transform:translate(-50%,-50%)}
+  #boot .orbit i:nth-child(1){width:150px;height:150px}
+  #boot .orbit i:nth-child(2){width:104px;height:104px;border-color:rgba(159,220,255,.10)}
+  #boot .orbit i:nth-child(3){width:58px;height:58px;border-color:rgba(217,187,125,.24)}
+  #boot .orbit b{position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;
+    background:#ffe9bf;box-shadow:0 0 18px 4px rgba(255,213,150,.55);margin:-3.5px 0 0 -3.5px}
+  #boot .orbit .s1{animation:sp1 9s linear infinite}
+  #boot .orbit .s2{animation:sp2 14s linear infinite reverse;background:#bfe6ff;box-shadow:0 0 16px 3px rgba(150,210,255,.45)}
+  #boot .orbit .s3{animation:sp3 6.4s linear infinite;background:#ff9a63;box-shadow:0 0 16px 3px rgba(255,120,70,.5)}
+  @keyframes sp1{from{transform:rotate(0deg) translateX(75px) rotate(0deg)}to{transform:rotate(360deg) translateX(75px) rotate(-360deg)}}
+  @keyframes sp2{from{transform:rotate(40deg) translateX(52px) rotate(-40deg)}to{transform:rotate(400deg) translateX(52px) rotate(-400deg)}}
+  @keyframes sp3{from{transform:rotate(210deg) translateX(29px) rotate(-210deg)}to{transform:rotate(570deg) translateX(29px) rotate(-570deg)}}
+  #boot h1{margin:0;font-size:46px;font-weight:700;letter-spacing:.4em;text-indent:.4em;
+    background:linear-gradient(180deg,#fffaf0 0%,#f3dfae 45%,#b58d47 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  #boot .en{margin-top:14px;font-size:10px;letter-spacing:.44em;color:rgba(236,230,216,.42);text-transform:uppercase}
+  #boot .bar{width:320px;height:1px;background:rgba(217,187,125,.14);margin-top:38px;overflow:hidden}
+  #boot .bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,rgba(217,187,125,.2),#f3dfae);
+    transition:width .45s ease;box-shadow:0 0 12px rgba(243,223,174,.5)}
+  #boot .tip{margin-top:16px;font-size:11px;letter-spacing:.3em;color:rgba(236,230,216,.38);min-height:18px}
+  #boot .cred{position:absolute;bottom:34px;font-size:9px;letter-spacing:.3em;color:rgba(236,230,216,.2);text-transform:uppercase}
+
+  #err{position:fixed;left:46px;bottom:96px;z-index:96;color:#ff9d9d;
+    font:10px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-width:64vw;display:none;
+    background:rgba(30,6,8,.6);padding:8px 12px;border:1px solid rgba(255,120,120,.25)}
+
+  /* ---------------- 降落 / 起飞的丝滑过渡 ---------------- */
+  #warp{position:fixed;inset:0;z-index:89;pointer-events:none;opacity:0;transform:scale(1.35);
+    background:radial-gradient(115% 115% at 50% 46%, rgba(255,248,232,.96) 0%, rgba(255,214,152,.72) 16%, rgba(120,140,190,.42) 38%, rgba(12,16,26,.94) 70%, #04060a 100%);
+    transition:opacity .5s ease, transform 1.15s cubic-bezier(.18,.72,.16,1)}
+  #warp.on{opacity:1;transform:scale(1)}
+  body.mode-surface #dock{opacity:.92}
+  /* ---------------- 地表生态模式 ---------------- */
+  #fade{position:fixed;inset:0;z-index:88;background:#04060a;opacity:0;pointer-events:none;transition:opacity .55s ease}
+  #fade.on{opacity:1}
+  #surf{position:absolute;inset:0;opacity:0;transition:opacity .9s ease;pointer-events:none}
+  body.mode-surface #surf{opacity:1}
+  body.mode-surface #index,body.mode-surface #labels,body.mode-surface #hint,
+  body.mode-surface .topnote,body.mode-surface .brand,body.mode-surface #tip{display:none!important}
+  body.mode-surface #dock #btnTrails,body.mode-surface #dock #btnLabels,
+  body.mode-surface #dock #btnCinema{display:none}
+  body.mode-surface #index.detail{display:none!important}
+
+  #surf .panel{position:absolute;left:46px;top:38px;width:262px;pointer-events:auto;
+    background:linear-gradient(180deg,rgba(9,13,21,.70),rgba(5,8,14,.38));
+    border:1px solid var(--line);border-radius:2px;padding:14px 16px 12px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 18px 46px rgba(0,0,0,.4)}
+  #surf .panel .hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    padding-bottom:9px;margin-bottom:10px;border-bottom:1px solid rgba(217,187,125,.16)}
+  #surf .panel .hd .cn{font-size:11.5px;letter-spacing:.2em;color:rgba(243,223,174,.9);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  #surf .panel .hd .en{font-size:7px;letter-spacing:.18em;color:rgba(236,230,216,.30);text-transform:uppercase;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44%}
+  #surf .rows{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:baseline}
+  #surf .rows i{font-style:normal;font-size:9.5px;letter-spacing:.16em;color:rgba(236,230,216,.40)}
+  #surf .rows b{font-weight:400;font-size:10.5px;letter-spacing:.05em;text-align:right;
+    color:rgba(243,223,174,.92);font-family:ui-monospace,Consolas,monospace}
+  #surf .rows b.era{color:#ffe4b5}
+  #surf .meter{grid-column:1/-1;height:2px;background:rgba(236,230,216,.10);margin:2px 0 4px;overflow:hidden}
+  #surf .meter i{display:block;height:100%;width:60%;background:linear-gradient(90deg,#6f8fb0,#f3dfae);
+    box-shadow:0 0 8px rgba(243,223,174,.5);transition:width .6s ease}
+  #surf .pad{position:absolute;left:46px;bottom:104px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+  #surf .pad .row{display:flex;gap:5px;align-items:center}
+  #surf .pad b{display:flex;align-items:center;justify-content:center;width:26px;height:24px;
+    font:400 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;color:rgba(236,230,216,.66);
+    background:rgba(6,9,16,.55);border:1px solid rgba(217,187,125,.26);border-radius:2px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:all .12s ease}
+  #surf .pad b.wide{width:auto;padding:0 7px}
+  #surf .pad b.on{color:#20170a;background:linear-gradient(180deg,#f3dfae,#d9bb7d);border-color:rgba(255,246,226,.8);
+    box-shadow:0 0 14px rgba(243,223,174,.55)}
+  #surf .pad i{font-style:normal;font-size:8px;letter-spacing:.14em;color:rgba(236,230,216,.32);margin-right:2px}
+  #surf .pad .meter{display:flex;align-items:baseline;gap:4px;margin-top:2px;font-family:ui-monospace,Consolas,monospace}
+  #surf .pad .meter span{font-size:13px;color:rgba(243,223,174,.92);min-width:26px;text-align:right}
+  #surf .pad .meter i{font-size:8px;letter-spacing:.1em;color:rgba(236,230,216,.34)}
+  #surf .pad .meter em{font-style:normal;font-size:8.5px;letter-spacing:.2em;color:rgba(217,187,125,.6);margin-left:6px}
+  #surf .line{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);
+    font-size:10px;letter-spacing:.18em;color:rgba(236,230,216,.52);pointer-events:none;text-align:center;
+    text-shadow:0 1px 10px rgba(0,0,0,.85),0 0 24px rgba(0,0,0,.6)}
+  #surf .line b{font-weight:400;color:rgba(255,248,232,.78)}
+  #surf .line span{display:block;margin-top:6px;font-size:9px;letter-spacing:.12em;color:rgba(217,187,125,.55);
+    font-family:ui-monospace,Consolas,monospace}
+  body.mode-surface #btnSurface{color:#20170a;background:linear-gradient(180deg,#f3dfae,#d9bb7d);border-radius:1px}
+
+  @media (max-width: 900px){
+    .brand{left:20px;top:16px} .brand .cn{font-size:34px;letter-spacing:.16em}
+    .brand .en{font-size:7.5px;letter-spacing:.26em;margin-top:10px}
+    .brand .rule{margin:10px 0 8px;width:54px} .brand .sub{font-size:10px;letter-spacing:.24em}
+    .topnote{display:none}
+    .readout{right:14px;top:14px;font-size:8px;line-height:1.9}
+    #index{right:10px;top:66px;width:202px}
+    #index .hd{padding:11px 12px 9px} #index .hd .cn{font-size:11px}
+    #index .hd .en{display:none}
+    #bodyList{max-height:30vh}
+    .body{padding:7px 12px 7px 13px;gap:8px}
+    .body .en{display:none}
+    .body .nm{font-size:11.5px;letter-spacing:.1em}
+    #card{padding:12px 13px 11px}
+    #card h3{font-size:17px} #card p{font-size:10.5px;line-height:1.8}
+    #card .stats{gap:5px 10px} #card .stat b{font-size:10.5px}
+    #dock{bottom:12px;max-width:96vw;padding:4px 5px;gap:0}
+    #dock button{padding:7px 8px;font-size:10px;letter-spacing:.08em}
+    #dock button.icon{padding:7px 9px;font-size:10px}
+    #dock .spd{padding:0 6px 0 2px} #dock .spd input{width:50px}
+    #dock .sep{margin:0 3px}
+    #hint{display:none}
+    .label .t b{font-size:9.5px} .label .t i{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="labels"></div>
+<div id="grade"></div>
+<div id="vignette"></div>
+<div id="grain"></div>
+
+<div id="hud">
+  <div class="brand">
+    <div class="cn">三体</div>
+    <div class="en">Trisolaris · Three-Body System</div>
+    <div class="rule"></div>
+    <div class="sub">三日凌空 · 三维星系演绎</div>
+  </div>
+
+  <div class="topnote"><i></i><span>Alpha Centauri · 4.37 Ly</span><i class="r"></i></div>
+
+  <div class="readout">
+    <div><span class="dot"></span><span id="roEra">三星汇聚 · 恒纪元</span></div>
+    <div>恒星时 <b id="roTime" class="mono">T+00:00.0</b></div>
+    <div><span id="roFps" class="mono">60 FPS</span></div>
+  </div>
+
+  <aside id="index">
+    <div class="hd"><span class="cn">天体索引</span><span class="en">Celestial Index</span></div>
+    <div id="bodyList"></div>
+    <div id="card">
+      <div class="x" id="cardClose">×</div>
+      <div class="tag" id="cardTag">STAR</div>
+      <h3 id="cardName">三体行星</h3>
+      <div class="sub" id="cardEn">TRISOLARIS</div>
+      <p id="cardDesc"></p>
+      <div class="stats" id="cardStats"></div>
+    </div>
+  </aside>
+
+  <div id="dock">
+    <button class="icon" id="btnPause" title="暂停 / 继续 (空格)">暂停</button>
+    <div class="spd">
+      <label>TIME</label>
+      <input id="speed" type="range" min="0" max="100" step="0.1" value="52.5" />
+      <b id="speedLabel">1.0×</b>
+    </div>
+    <div class="sep"></div>
+    <button id="btnTrails" class="on" title="轨迹 (O)">轨迹</button>
+    <button id="btnLabels" class="on" title="标签 (L)">标注</button>
+    <button id="btnCinema" class="on" title="电影运镜 (C)">运镜</button>
+    <div class="sep"></div>
+    <button id="btnOverview" title="回到全景 (Esc)">全景</button>
+    <button id="btnSurface" title="进入三体行星地表生态 (G)">地表</button>
+  </div>
+
+  <div id="hint">
+    <b>拖拽</b> 环视　<b>滚轮</b> 远近　<b>单击</b> 聚焦　<b>双击星球</b> 进入生态<br/>
+    <span class="mono">SPACE 暂停 · O 轨迹 · L 标注 · G 生态 · ESC 全景</span>
+  </div>
+  <div id="tip"></div>
+
+  <!-- ---------------- 地表生态 HUD ---------------- -->
+  <div id="surf">
+    <div class="panel">
+      <div class="hd"><span class="cn">三体 · 地表生态</span><span class="en">SURFACE</span></div>
+      <div class="rows">
+        <i>恒星高度</i><b id="sfAlt">—</b>
+        <i>可见恒星</i><b id="sfSuns">—</b>
+        <i>纪元</i><b id="sfEra" class="era">—</b>
+        <i>地表温度</i><b id="sfTemp">—</b>
+        <i>风速</i><b id="sfWind">—</b>
+        <i>海拔</i><b id="sfElev">—</b>
+        <i>昼夜</i><b id="sfCycle">—</b>
+        <div class="meter"><i id="sfMeter"></i></div>
+        <i>生态带</i><b id="sfBiome">河谷草原</b>
+        <i>文明</i><b id="sfCiv">—</b>
+        <i>人口</i><b id="sfPop">—</b>
+        <i>文明状态</i><b id="sfCivState" class="era">—</b>
+        <div class="meter"><i id="sfIndex"></i></div>
+        <i>文明指数</i><b id="sfCivLv">—</b>
+      </div>
+    </div>
+    <div class="pad">
+      <div class="row"><b data-k="w">W</b></div>
+      <div class="row"><b data-k="a">A</b><b data-k="s">S</b><b data-k="d">D</b></div>
+      <div class="row alt"><b data-k="q">Q</b><i>升</i><b data-k="e">E</b><i>降</i><b class="wide">Shift</b><i>冲刺</i><b class="wide">Ctrl</b><i>精走</i></div>
+      <div class="meter"><span id="sfMove">0</span><i>m/s</i><em id="sfMode">行走</em></div>
+    </div>
+    <div class="line">
+      <b>拖拽</b> 环视　<b>滚轮</b> 升降　<b>Shift + 滚轮</b> 变焦　<b>ESC</b> 返回轨道
+      <span id="sfNote">三日凌空 · 三颗恒星同时悬于地表上空</span>
+    </div>
+  </div>
+</div>
+
+<div id="boot">
+  <div class="orbit">
+    <i></i><i></i><i></i>
+    <b class="s1"></b><b class="s2"></b><b class="s3"></b>
+  </div>
+  <h1>三体</h1>
+  <div class="en">Trisolaris · Three-Body System</div>
+  <div class="bar"><i id="bootbar"></i></div>
+  <div class="tip" id="boottip">正在点燃第一颗恒星…</div>
+  <div class="cred">Procedural · No external assets · WebGL</div>
+</div>
+<div id="err"></div>
+<div id="fade"></div>
+<div id="warp"></div>
+
+<script>window.__ERR=[];window.addEventListener('error',function(e){window.__ERR.push((e.error&&e.error.stack)||e.message);});</script>
+<script src="vendor/three.min.js"></script>
+<script src="src/core.js"></script>
+<script src="src/orbits.js"></script>
+<script src="src/suns.js"></script>
+<script src="src/trisolaris.js"></script>
+<script src="src/giant.js"></script>
+<script src="src/space.js"></script>
+<script src="src/surface_biomes.js"></script>
+<script src="src/surface_env.js"></script>
+<script src="src/surface_life.js"></script>
+<script src="src/surface_civ.js"></script>
+<script src="src/surface.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

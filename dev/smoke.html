@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>smoke · 三体渲染管线自检</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#03050a}#app{position:fixed;inset:0}</style>
+</head>
+<body>
+<div id="app"></div>
+<script>window.__ERR=[];window.addEventListener('error',function(e){window.__ERR.push((e.error&&e.error.stack)||e.message);});</script>
+<script src="../vendor/three.min.js"></script>
+<script src="../src/core.js"></script>
+<script src="../src/orbits.js"></script>
+<script>
+(function(){
+  const T = THREE, TS = window.TS;
+  TS.views = {
+    overview: { look:[0,0,0], radius: 92, theta: 0.9, phi: 1.02, fov: 40 },
+    center:   { look:[0,0,0], radius: 32, theta: 2.2, phi: 1.15, fov: 40 },
+    planet:   { focus:'trisolaris', radius: 8.5, theta: 1.8, phi: 1.25, fov: 34 },
+  };
+  const sunVS = `
+    varying vec3 vN; varying vec3 vW;
+    void main(){
+      vW = (modelMatrix * vec4(position,1.0)).xyz;
+      vN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * vec4(vW,1.0);
+    }`;
+  const sunFS = TS.glsl.common + `
+    uniform vec3 uCol;
+    uniform vec3 uCamPos;
+    varying vec3 vN; varying vec3 vW;
+    void main(){
+      vec3 v = normalize(uCamPos - vW);
+      float rim = pow(1.0 - max(dot(normalize(vN), v), 0.0), 2.0);
+      vec3 c = uCol * (2.4 + rim * 2.0);
+      gl_FragColor = vec4(c, 1.0);
+    }`;
+  const planetVS = sunVS;
+  const planetFS = TS.glsl.common + TS.glsl.noise + TS.glsl.lights + `
+    uniform vec3 uCamPos;
+    varying vec3 vN; varying vec3 vW;
+    void main(){
+      vec3 n = normalize(vN);
+      vec3 p = normalize(vW - vec3(0.0));
+      float f = ts_fbm5(p * 4.0);
+      vec3 base = mix(vec3(0.05,0.08,0.12), vec3(0.55,0.45,0.3), smoothstep(0.0,0.25,f));
+      vec3 v = normalize(uCamPos - vW);
+      vec3 col = ts_diffuse3(n, vW, base);
+      col += ts_specular3(n, vW, v, vec3(0.35), 48.0);
+      col += base * 0.02;
+      gl_FragColor = vec4(col, 1.0);
+    }`;
+  TS.module('smoke', {
+    build(ctx) {
+      const group = ctx.root;
+      const targets = [];
+      const sunNames = ['sunA','sunB','sunC'];
+      const sunLabels = ['恒星 · 甲','恒星 · 乙','恒星 · 丙'];
+      const geoS = TS.geo.sphere(TS.q.sphere2);
+      for (let i=0;i<3;i++){
+        const mat = TS.shader({ vs: sunVS, fs: sunFS, uniforms: { uCol: { value: TS.lights.color[i].clone().multiplyScalar(TS.lights.power[i]) } } });
+        const m = new T.Mesh(geoS, mat);
+        m.position.copy(TS.lights.pos[i]);
+        m.scale.setScalar(TS.lights.radius[i]);
+        group.add(m);
+        targets.push({
+          key: sunNames[i], name: sunLabels[i], en: 'SUN ' + 'ABC'[i], color: ['#fff1d6','#ffc07a','#ff7a4d'][i],
+          getPos: () => TS.lights.pos[i], radius: TS.lights.radius[i],
+          focus: { radius: 9, fov: 32 }, info: { desc: '测试恒星' },
+        });
+      }
+      // 行星
+      const pm = new T.Mesh(TS.geo.sphere(TS.q.sphere2), TS.shader({ vs: planetVS, fs: planetFS }));
+      pm.scale.setScalar(TS.L.trisolaris.radius);
+      group.add(pm);
+      // 巨行星
+      const gm = new T.Mesh(TS.geo.sphere(TS.q.sphere2), TS.shader({ vs: planetVS, fs: planetFS }));
+      gm.scale.setScalar(TS.L.giant.radius);
+      group.add(gm);
+      targets.push({
+        key: 'trisolaris', name: '三体行星', en: 'TRISOLARIS', color: '#8fd6ff',
+        getPos: () => TS.orbit.pos.trisolaris, radius: 1.5,
+        focus: { radius: 8.5, fov: 34 }, info: { desc: '测试行星' },
+      });
+      targets.push({
+        key: 'giant', name: '巨行星', en: 'GIANT', color: '#ffc27a',
+        getPos: () => TS.orbit.pos.giant, radius: 4.2,
+        focus: { radius: 18, fov: 36 }, info: { desc: '测试巨行星' },
+      });
+      return {
+        targets,
+        update(t) {
+          for (let i=0;i<3;i++) group.children[i].position.copy(TS.lights.pos[i]);
+          pm.position.copy(TS.orbit.pos.trisolaris);
+          gm.position.copy(TS.orbit.pos.giant);
+          pm.rotation.y = t * 0.15;
+        },
+      };
+    },
+  });
+})();
+</script>
+<script src="dev.js"></script>
+</body>
+</html>

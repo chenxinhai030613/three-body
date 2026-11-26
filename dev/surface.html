@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>surface · 三体行星地表生态 开发预览</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#05070a}#app{position:fixed;inset:0}</style>
+</head>
+<body>
+<div id="app"></div>
+<script>window.__ERR=[];window.addEventListener('error',function(e){window.__ERR.push((e.error&&e.error.stack)||e.message);});</script>
+<script src="../vendor/three.min.js"></script>
+<script src="../src/core.js"></script>
+<script src="../src/orbits.js"></script>
+<script src="../src/surface_env.js"></script>
+<script src="../src/surface_life.js"></script>
+<script src="../src/surface.js"></script>
+<script>
+(function(){
+  const T = THREE, TS = window.TS, P = TS.params;
+  const renderer = new T.WebGLRenderer({antialias:false, powerPreference:'high-performance', stencil:false});
+  document.getElementById('app').appendChild(renderer.domElement);
+  const dpr = Math.min(window.devicePixelRatio || 1, TS.q.pixelRatio);
+  const post = TS.createPost(renderer, {samples: TS.q.msaa, levels: TS.q.bloomLevels, exposure: 1.08, bloom: 0.7, threshold: 1.0});
+  post.setSize(innerWidth, innerHeight, dpr);
+  // 轨道层只是为了让三颗恒星有位置
+  const orbitScene = new T.Scene();
+  TS.orbit.init(orbitScene);
+  const surface = TS.createSurface({ dom: renderer.domElement,
+    z: P.has('z')?parseFloat(P.get('z')):undefined,
+    side: P.has('side')?parseFloat(P.get('side')):undefined,
+    yaw: P.has('yaw')?parseFloat(P.get('yaw')):undefined,
+    alt: P.has('alt')?parseFloat(P.get('alt')):undefined,
+    pitch: P.has('pitch')?parseFloat(P.get('pitch')):undefined,
+    fov: P.has('fov')?parseFloat(P.get('fov')):undefined });
+  if (P.get('auto') === '0') surface.controls.auto = false;
+  const hud = document.createElement('div');
+  hud.style.cssText='position:fixed;left:12px;top:10px;z-index:9;color:#a9c4da;font:11px/1.6 ui-monospace,Consolas,monospace;background:rgba(4,8,14,.55);padding:8px 12px;border:1px solid rgba(120,170,210,.2);white-space:pre';
+  document.body.appendChild(hud);
+  const clock = new T.Clock();
+  let simT = TS.sim.t, paused = TS.sim.paused, fps=0, acc=0, n=0;
+  function frame(){
+    requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const sdt = paused ? 0 : dt * TS.sim.speed;
+    simT += sdt;
+    TS.sim.t = simT; TS.sim.dt = sdt; TS.sim.realDt = dt;
+    TS.u.uTime.value = simT; TS.u.uRealTime.value += dt;
+    TS.orbit.update(simT);
+    const st = surface.update(simT, sdt);
+    post.render(surface.scene, surface.camera, surface.getSunWorld(), TS.lights.color, null, surface.getSunGain());
+    acc += dt; n++;
+    if (acc > 0.5){ fps = Math.round(n/acc); acc = 0; n = 0; }
+    hud.textContent = `DEV surface  fps ${fps}  t=${simT.toFixed(1)} ${paused?'PAUSED':''}  err=${window.__ERR.length}\n`+
+      `sunAlt ${st.sunAlt.toFixed(1)}°  suns ${st.sunCount}  temp ${st.temp}°C  ${st.era}\n`+
+      `cam z ${surface.controls.z.toFixed(0)} alt ${surface.controls.alt.toFixed(0)} yaw ${surface.controls.yaw.toFixed(2)}`;
+  }
+  frame();
+  addEventListener('resize', ()=>{ post.setSize(innerWidth, innerHeight, dpr); surface.resize(); });
+  window.__INFO = () => JSON.stringify({err:window.__ERR.slice(0,6), t:simT, fps, stats:surface.stats,
+    cam:{z:surface.controls.z, alt:surface.controls.alt, yaw:surface.controls.yaw}});
+  window.__SURF = surface;
+  window.__POST = post;
+  window.__READY = 1;
+})();
+</script>
+</body>
+</html>
